@@ -7,10 +7,7 @@ import com.dpardo.strike.domain.UiComboItem;
 import com.dpardo.strike.repository.SuperAdminRepository;
 import javafx.animation.FadeTransition;
 import javafx.application.Platform;
-import javafx.beans.property.SimpleBooleanProperty;
-import javafx.beans.property.SimpleIntegerProperty;
-import javafx.beans.property.SimpleObjectProperty;
-import javafx.beans.property.SimpleStringProperty;
+import javafx.beans.property.*;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.concurrent.ScheduledService;
@@ -30,13 +27,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 
-/**
- * Controlador para la ventana de Super Administrador.
- * Muestra sesiones activas en tiempo real y permite la navegación a otras vistas.
- */
 public class SuperAdminController {
 
-    //--- Componentes FXML ---
     @FXML private ComboBox<UiComboItem> viewSelectorComboBox;
     @FXML private Button userInfoButton;
     @FXML private Tooltip usernameTooltip;
@@ -52,14 +44,10 @@ public class SuperAdminController {
     @FXML private TableColumn<SessionViewModel, Timestamp> fecAsignacionColumn;
     @FXML private TableColumn<SessionViewModel, Boolean> activoColumn;
 
-    //--- Repositorios y Servicios ---
     private final SuperAdminRepository repository = new SuperAdminRepository();
     private ScheduledService<ObservableList<SessionViewModel>> sessionUpdateService;
     private final Map<String, String> uiPathMap = new HashMap<>();
 
-    /**
-     * Método de inicialización. Se ejecuta al cargar la vista FXML.
-     */
     @FXML
     public void initialize() {
         setupUserInfo();
@@ -68,21 +56,10 @@ public class SuperAdminController {
         startSessionUpdateService();
     }
 
-    /**
-     * Detiene los servicios en segundo plano al cerrar la ventana para liberar recursos.
-     */
     public void stop() {
-        if (sessionUpdateService != null) {
-            sessionUpdateService.cancel();
-            System.out.println("Servicio de actualización de sesiones detenido.");
-        }
+        if (sessionUpdateService != null) sessionUpdateService.cancel();
     }
 
-    //--- Manejadores de Eventos FXML ---
-
-    /**
-     * Abre una nueva ventana según la selección del ComboBox.
-     */
     @FXML
     private void handleViewSelection() {
         UiComboItem selectedUi = viewSelectorComboBox.getValue();
@@ -90,47 +67,21 @@ public class SuperAdminController {
             String fxmlPath = uiPathMap.get(selectedUi.codComponente());
             if (fxmlPath != null) {
                 openNewWindow(fxmlPath, selectedUi.descripcion());
-            } else {
-                System.err.println("No se encontró la ruta para: " + selectedUi.codComponente());
             }
-            // Limpia la selección para permitir reabrir la misma ventana
             Platform.runLater(() -> viewSelectorComboBox.getSelectionModel().clearSelection());
         }
     }
 
-    /**
-     * Muestra un pop-up con detalles de la sesión del usuario actual.
-     */
     @FXML
     private void handleUserInfoClick() {
         SessionInfo currentSession = SessionManager.getCurrentSession();
         if (currentSession == null) return;
-
         Alert alert = new Alert(Alert.AlertType.INFORMATION);
-        alert.setTitle("Información del Usuario");
-        alert.setHeaderText("Detalles de la Sesión Actual");
-
-        String content = String.format(
-                "ID de Usuario: %d\n" +
-                        "Rol: %s\n" +
-                        "PID de la Sesión: %d\n" +
-                        "IP Cliente: %s\n" +
-                        "Puerto Cliente: %d",
-                currentSession.userId(),
-                currentSession.roleName(),
-                currentSession.pid(),
-                currentSession.clientAddress(),
-                currentSession.clientPort()
-        );
-        alert.setContentText(content);
+        alert.setTitle("Info");
+        alert.setContentText("ID: " + currentSession.userId() + "\nPID: " + currentSession.pid());
         alert.showAndWait();
     }
 
-    //--- Métodos Privados de Configuración ---
-
-    /**
-     * Configura la información del usuario en el Tooltip del botón.
-     */
     private void setupUserInfo() {
         SessionInfo currentSession = SessionManager.getCurrentSession();
         if (currentSession != null) {
@@ -138,22 +89,15 @@ public class SuperAdminController {
         }
     }
 
-    /**
-     * Carga las vistas disponibles desde la BD en el ComboBox de navegación.
-     */
-
     private void setupComboBox() {
         uiPathMap.put("homeBorderPane", "/com/dpardo/strike/ui/read_only/Home-view.fxml");
         uiPathMap.put("adminBorderPane", "/com/dpardo/strike/ui/data_writer/Home-admin.fxml");
         uiPathMap.put("superadminBorderPane", "/com/dpardo/strike/ui/super_user/Home-superadmin.fxml");
 
         try {
-            // Obtenemos la sesión actual para saber qué usuario está logueado
             SessionInfo currentSession = SessionManager.getCurrentSession();
             if (currentSession != null) {
-                // Llamamos al nuevo método del repositorio pasándole el ID del usuario
-                int userId = currentSession.userId();
-                viewSelectorComboBox.setItems(FXCollections.observableArrayList(repository.obtenerUis(userId)));
+                viewSelectorComboBox.setItems(FXCollections.observableArrayList(repository.obtenerUis(currentSession.userId())));
             }
         } catch (SQLException e) {
             e.printStackTrace();
@@ -161,25 +105,19 @@ public class SuperAdminController {
         viewSelectorComboBox.setOnAction(event -> handleViewSelection());
     }
 
-    /**
-     * Configura las columnas de la TableView para enlazarlas al modelo de datos.
-     */
     private void setupTableView() {
-        pidColumn.setCellValueFactory(cellData -> new SimpleIntegerProperty(cellData.getValue().pid()).asObject());
-        userColumn.setCellValueFactory(cellData -> new SimpleStringProperty(cellData.getValue().nombreUsuario()));
-        correoColumn.setCellValueFactory(cellData -> new SimpleStringProperty(cellData.getValue().correo()));
-        fecCreacionColumn.setCellValueFactory(cellData -> new SimpleObjectProperty<>(cellData.getValue().fecCreacionUsuario()));
-        rolColumn.setCellValueFactory(cellData -> new SimpleStringProperty(cellData.getValue().nombreRol()));
-        uiColumn.setCellValueFactory(cellData -> new SimpleStringProperty(cellData.getValue().codComponenteUi()));
-        direccionIpColumn.setCellValueFactory(cellData -> new SimpleStringProperty(cellData.getValue().direccionIp()));
-        puertoColumn.setCellValueFactory(cellData -> new SimpleIntegerProperty(cellData.getValue().puerto()).asObject());
-        fecAsignacionColumn.setCellValueFactory(cellData -> new SimpleObjectProperty<>(cellData.getValue().fechaAsignacionRol()));
-        activoColumn.setCellValueFactory(cellData -> new SimpleBooleanProperty(cellData.getValue().rolActivo()).asObject());
+        pidColumn.setCellValueFactory(cell -> new SimpleIntegerProperty(cell.getValue().pid()).asObject());
+        userColumn.setCellValueFactory(cell -> new SimpleStringProperty(cell.getValue().nombreUsuario()));
+        correoColumn.setCellValueFactory(cell -> new SimpleStringProperty(cell.getValue().correo()));
+        fecCreacionColumn.setCellValueFactory(cell -> new SimpleObjectProperty<>(cell.getValue().fecCreacionUsuario()));
+        rolColumn.setCellValueFactory(cell -> new SimpleStringProperty(cell.getValue().nombreRol()));
+        uiColumn.setCellValueFactory(cell -> new SimpleStringProperty(cell.getValue().codComponenteUi()));
+        direccionIpColumn.setCellValueFactory(cell -> new SimpleStringProperty(cell.getValue().direccionIp()));
+        puertoColumn.setCellValueFactory(cell -> new SimpleIntegerProperty(cell.getValue().puerto()).asObject());
+        fecAsignacionColumn.setCellValueFactory(cell -> new SimpleObjectProperty<>(cell.getValue().fechaAsignacionRol()));
+        activoColumn.setCellValueFactory(cell -> new SimpleBooleanProperty(cell.getValue().rolActivo()).asObject());
     }
 
-    /**
-     * Inicia un servicio que actualiza la tabla de sesiones periódicamente.
-     */
     private void startSessionUpdateService() {
         sessionUpdateService = new ScheduledService<>() {
             @Override
@@ -187,22 +125,16 @@ public class SuperAdminController {
                 return new Task<>() {
                     @Override
                     protected ObservableList<SessionViewModel> call() throws Exception {
-                        // Ejecuta la consulta en un hilo de fondo
                         return FXCollections.observableArrayList(repository.obtenerSesionesActivas());
                     }
                 };
             }
         };
-
-        sessionUpdateService.setPeriod(Duration.seconds(3)); // Frecuencia de actualización
+        sessionUpdateService.setPeriod(Duration.seconds(3));
         sessionUpdateService.setOnSucceeded(event -> mainTableView.setItems(sessionUpdateService.getValue()));
-        sessionUpdateService.setOnFailed(event -> sessionUpdateService.getException().printStackTrace());
         sessionUpdateService.start();
     }
 
-    /**
-     * Carga y muestra una nueva ventana FXML con una animación de entrada.
-     */
     private void openNewWindow(String fxmlPath, String title) {
         try {
             Parent root = FXMLLoader.load(Objects.requireNonNull(getClass().getResource(fxmlPath)));
@@ -210,7 +142,6 @@ public class SuperAdminController {
             stage.setTitle(title);
             stage.setScene(new Scene(root));
 
-            // Aplica animación de entrada
             root.setOpacity(0.0);
             FadeTransition fadeIn = new FadeTransition(Duration.millis(500), root);
             fadeIn.setFromValue(0.0);

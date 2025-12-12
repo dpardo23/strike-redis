@@ -1,21 +1,19 @@
 package com.dpardo.strike.ui.login;
 
+import com.dpardo.strike.domain.AppSession;
 import com.dpardo.strike.domain.SessionInfo;
 import com.dpardo.strike.domain.SessionManager;
+import com.dpardo.strike.domain.SessionService;
 import com.dpardo.strike.repository.UserRepository;
+import com.dpardo.strike.ui.WindowManager;
 import javafx.fxml.FXML;
-import javafx.fxml.FXMLLoader;
-import javafx.scene.Parent;
-import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.stage.Stage;
 
-import java.io.IOException;
 import java.sql.SQLException;
-import java.util.Objects;
 
 /**
  * Controlador para la ventana de Login.
@@ -30,6 +28,8 @@ public class LoginController {
 
     //--- Repositorios ---
     private final UserRepository userRepository = new UserRepository();
+    // --- NUEVO SERVICIO ---
+    private final SessionService sessionService = new SessionService();
 
     /**
      * Método de inicialización. Se ejecuta al cargar la vista FXML.
@@ -56,13 +56,30 @@ public class LoginController {
         }
 
         try {
-            // Autenticación contra la BD y registro de sesión
+            // Autenticación contra la BD y registro de sesión (Lógica Original)
             SessionInfo sessionInfo = userRepository.authenticateAndRegisterSession(username, password);
 
             if (sessionInfo != null && sessionInfo.roleName() != null) {
-                // Guarda la sesión actual para que otras ventanas puedan acceder a ella
+                // Guarda la sesión actual para que otras ventanas puedan acceder a ella (Lógica Original)
                 SessionManager.setCurrentSession(sessionInfo);
                 System.out.println("Login exitoso. Usuario: " + username + ", Rol: " + sessionInfo.roleName());
+
+                // --- NUEVA LÓGICA: INTEGRACIÓN CON REDIS ---
+                try {
+                    // Creamos la sesión enriquecida (calcula roles, permisos UI y guarda JSON en Redis)
+                    AppSession appSession = sessionService.createAndCacheSession(
+                            sessionInfo.userId(),
+                            username,
+                            username, // Placeholder si no hay nombre completo
+                            "127.0.0.1"
+                    );
+                    SessionManager.setAppSession(appSession);
+
+                } catch (Exception e) {
+                    System.err.println("⚠️ Advertencia: No se pudo cachear la sesión en Redis, pero el login continuará.");
+                    e.printStackTrace();
+                }
+                // -------------------------------------------
 
                 // Navega a la ventana principal correspondiente al rol
                 navigateToMainView(sessionInfo.roleName());
@@ -104,22 +121,8 @@ public class LoginController {
                 return;
         }
 
-        try {
-            // Carga el FXML de la nueva ventana
-            Parent root = FXMLLoader.load(Objects.requireNonNull(getClass().getResource(fxmlPath)));
-            Stage stage = new Stage();
-            stage.setTitle(windowTitle);
-            stage.setScene(new Scene(root));
-            stage.show();
-
-            // Cierra la ventana de login actual
-            Stage loginStage = (Stage) btnLogin.getScene().getWindow();
-            loginStage.close();
-
-        } catch (IOException | NullPointerException e) {
-            showAlert("Error de Carga", "No se pudo cargar la ventana principal para el rol: " + roleName, Alert.AlertType.ERROR);
-            e.printStackTrace();
-        }
+        // USAMOS EL WINDOW MANAGER CORREGIDO
+        WindowManager.openWindow(fxmlPath, windowTitle, (Stage) btnLogin.getScene().getWindow());
     }
 
     /**

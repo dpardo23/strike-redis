@@ -1,50 +1,69 @@
 package com.dpardo.strike.domain;
 
+import javafx.application.Platform;
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * Clase de utilidad para gestionar la información de la sesión activa de forma global.
- * Actúa como un singleton para mantener una única instancia de la sesión actual
- * accesible desde cualquier parte de la aplicación.
+ * Gestor global de la sesión.
+ * Soporta SessionInfo (Legacy) y AppSession (Reactiva con Redis).
  */
 public final class SessionManager {
 
-    // Almacena la información de la sesión del usuario que ha iniciado sesión.
-    private static SessionInfo currentSession;
+    private static SessionInfo currentSessionInfo; // Información básica (BD)
+    private static AppSession currentAppSession;   // Información rica (Redis)
 
-    /**
-     * Constructor privado para prevenir la instanciación de esta clase de utilidad.
-     */
-    private SessionManager() {
-        // Esta clase no debe ser instanciada.
-    }
+    // Lista de oyentes (Controllers) suscritos a cambios de seguridad
+    private static final List<Runnable> listeners = new ArrayList<>();
 
-    /**
-     * Establece la sesión activa actual. Se llama después de un login exitoso.
-     * @param sessionInfo El objeto con la información de la sesión a guardar.
-     */
+    private SessionManager() {}
+
+    // --- Métodos Legacy (BD) ---
     public static void setCurrentSession(SessionInfo sessionInfo) {
-        currentSession = sessionInfo;
+        currentSessionInfo = sessionInfo;
     }
 
-    /**
-     * Obtiene la sesión activa actual.
-     * @return El objeto SessionInfo de la sesión activa, o null si no hay ninguna.
-     */
     public static SessionInfo getCurrentSession() {
-        return currentSession;
+        return currentSessionInfo;
     }
 
-    // VvVvV MÉTODO AÑADIDO VvVvV
     /**
-     * Obtiene el ID del usuario de la sesión actual.
-     * Este método es utilizado por DatabaseConnection para "marcar" cada nueva conexión.
-     *
-     * @return El ID del usuario si hay una sesión activa, de lo contrario null.
+     * Obtiene el ID de usuario de la sesión legacy (usado por DatabaseConnection).
      */
     public static Integer getCurrentUserId() {
-        if (currentSession != null) {
-            return currentSession.userId();
-        }
-        return null;
+        return currentSessionInfo != null ? currentSessionInfo.userId() : null;
     }
-    // ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+    // --- Métodos Reactivos (Redis/AppSession) ---
+
+    /**
+     * Guarda la sesión enriquecida y notifica a toda la UI que hubo cambios.
+     */
+    public static void setAppSession(AppSession appSession) {
+        currentAppSession = appSession;
+        notifyListeners();
+    }
+
+    public static AppSession getAppSession() {
+        return currentAppSession;
+    }
+
+    /**
+     * Permite a los controladores suscribirse para reaccionar a cambios de permisos.
+     */
+    public static void addSecurityListener(Runnable listener) {
+        listeners.add(listener);
+    }
+
+    private static void notifyListeners() {
+        Platform.runLater(() -> {
+            for (Runnable listener : listeners) {
+                try {
+                    listener.run();
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
+            }
+        });
+    }
 }

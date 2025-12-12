@@ -1,37 +1,34 @@
 package com.dpardo.strike.ui.data_writer;
 
-// --- Imports para la nueva funcionalidad ---
+import com.dpardo.strike.domain.AppSession;
 import com.dpardo.strike.domain.SessionInfo;
 import com.dpardo.strike.domain.SessionManager;
 import com.dpardo.strike.domain.UiComboItem;
 import com.dpardo.strike.repository.SuperAdminRepository;
+import com.dpardo.strike.ui.WindowManager;
+import javafx.animation.FadeTransition;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
-import javafx.scene.Parent;
-import javafx.scene.Scene;
-import javafx.scene.control.Alert;
-import javafx.stage.Stage;
-import java.sql.SQLException;
-import java.util.HashMap;
-import java.util.Map;
-
-// --- Imports que ya tenías ---
-import javafx.animation.FadeTransition;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.StackPane;
 import javafx.util.Duration;
-import javafx.scene.control.Tooltip;
+
 import java.io.IOException;
+import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 
 /**
  * Controlador para la ventana principal del rol "data_writer" (Home-admin).
- * Gestiona la navegación entre los diferentes formularios de inserción.
+ * Gestiona la navegación entre formularios y la seguridad reactiva.
  */
 public class HomeAdminController {
 
@@ -48,7 +45,7 @@ public class HomeAdminController {
     // --- Componentes del Header ---
     @FXML private Button userInfoadminButton;
     @FXML private Tooltip usernameAdminTooltip;
-    @FXML private ComboBox<UiComboItem> viewSelectorAdminComboBox; // El tipo debe ser UiComboItem
+    @FXML private ComboBox<UiComboItem> viewSelectorAdminComboBox;
 
     //--- Repositorios y utilidades ---
     private final SuperAdminRepository repository = new SuperAdminRepository();
@@ -65,9 +62,33 @@ public class HomeAdminController {
         // Configura las funcionalidades del header
         setupUserInfo();
         setupComboBox();
+
+        // --- SEGURIDAD DINÁMICA ---
+        // 1. Aplicar reglas al iniciar
+        applySecurity();
+        // 2. Suscribirse a cambios futuros (cuando Postgres avisa a Redis)
+        SessionManager.addSecurityListener(this::applySecurity);
     }
 
-    //--- Manejador del menú lateral (Tu código original) ---
+    /**
+     * Método que habilita/deshabilita botones según los roles actuales en memoria.
+     */
+    private void applySecurity() {
+        AppSession session = SessionManager.getAppSession();
+
+        if (session != null && borrarButton != null) {
+            // REGLA: Solo quien tenga el rol 'data_writer' o 'super_user' puede ver el botón borrar.
+            boolean puedeBorrar = session.hasRole("data_writer") || session.hasRole("super_user");
+
+            borrarButton.setDisable(!puedeBorrar);
+            // Efecto visual: semi-transparente si está desactivado
+            borrarButton.setOpacity(puedeBorrar ? 1.0 : 0.5);
+
+            System.out.println("🛡️ [SECURITY CHECK] ¿Puede borrar?: " + puedeBorrar);
+        }
+    }
+
+    //--- Manejador del menú lateral ---
     @FXML
     void handleMenuClick(ActionEvent event) {
         Object source = event.getSource();
@@ -81,21 +102,18 @@ public class HomeAdminController {
             loadForm("/com/dpardo/strike/ui/data_writer/Form-partido.fxml");
         } else if (source == jugadorButton) {
             loadForm("/com/dpardo/strike/ui/data_writer/Form-jugador.fxml");
-        } else if (source ==editarButton) {
+        } else if (source == editarButton) {
             loadForm("/com/dpardo/strike/ui/data_writer/Form-editar.fxml");
-        }else if(source ==borrarButton){
+        } else if (source == borrarButton) {
             loadForm("/com/dpardo/strike/ui/data_writer/Form-borrar.fxml");
-        }else {
+        } else {
             clearFormContainer();
             System.out.println("Formulario aún no implementado...");
         }
     }
 
-    //--- VvVvV MÉTODOS PORTADOS DE SUPERADMINCONTROLLER VvVvV ---
+    //--- Métodos de Utilidad ---
 
-    /**
-     * Muestra un pop-up con detalles de la sesión del usuario actual.
-     */
     @FXML
     private void handleUserInfoClick() {
         SessionInfo currentSession = SessionManager.getCurrentSession();
@@ -106,31 +124,24 @@ public class HomeAdminController {
         alert.setHeaderText("Detalles de la Sesión Actual");
 
         String content = String.format(
-                "ID de Usuario: %d\n" +
-                        "Rol: %s\n" +
-                        "PID de la Sesión: %d\n" +
-                        "IP Cliente: %s\n" +
-                        "Puerto Cliente: %d",
+                "ID de Usuario: %d\nRol: %s\nPID: %d\nIP: %s",
                 currentSession.userId(),
                 currentSession.roleName(),
                 currentSession.pid(),
-                currentSession.clientAddress(),
-                currentSession.clientPort()
+                currentSession.clientAddress()
         );
         alert.setContentText(content);
         alert.showAndWait();
     }
 
-    /**
-     * Abre una nueva ventana según la selección del ComboBox de navegación.
-     */
     @FXML
     private void handleViewSelection() {
         UiComboItem selectedUi = viewSelectorAdminComboBox.getValue();
         if (selectedUi != null) {
             String fxmlPath = uiPathMap.get(selectedUi.codComponente());
             if (fxmlPath != null) {
-                openNewWindow(fxmlPath, selectedUi.descripcion());
+                // USAMOS WINDOW MANAGER AQUÍ TAMBIÉN (null para no cerrar la actual)
+                WindowManager.openWindow(fxmlPath, selectedUi.descripcion(), null);
             } else {
                 System.err.println("No se encontró la ruta para: " + selectedUi.codComponente());
             }
@@ -138,9 +149,6 @@ public class HomeAdminController {
         }
     }
 
-    /**
-     * Configura la información del usuario en el Tooltip del botón de la derecha.
-     */
     private void setupUserInfo() {
         SessionInfo currentSession = SessionManager.getCurrentSession();
         if (currentSession != null) {
@@ -150,20 +158,14 @@ public class HomeAdminController {
         }
     }
 
-    /**
-     * Carga las vistas disponibles desde la BD en el ComboBox de navegación de la izquierda.
-     */
-
     private void setupComboBox() {
         uiPathMap.put("homeBorderPane", "/com/dpardo/strike/ui/read_only/Home-view.fxml");
         uiPathMap.put("adminBorderPane", "/com/dpardo/strike/ui/data_writer/Home-admin.fxml");
         uiPathMap.put("superadminBorderPane", "/com/dpardo/strike/ui/super_user/Home-superadmin.fxml");
 
         try {
-            // Obtenemos la sesión actual para saber qué usuario está logueado
             SessionInfo currentSession = SessionManager.getCurrentSession();
             if (currentSession != null) {
-                // Llamamos al nuevo método del repositorio pasándole el ID del usuario
                 int userId = currentSession.userId();
                 viewSelectorAdminComboBox.setItems(FXCollections.observableArrayList(repository.obtenerUis(userId)));
             }
@@ -172,23 +174,6 @@ public class HomeAdminController {
         }
         viewSelectorAdminComboBox.setOnAction(event -> handleViewSelection());
     }
-
-    /**
-     * Carga y muestra una nueva ventana FXML.
-     */
-    private void openNewWindow(String fxmlPath, String title) {
-        try {
-            Parent root = FXMLLoader.load(Objects.requireNonNull(getClass().getResource(fxmlPath)));
-            Stage stage = new Stage();
-            stage.setTitle(title);
-            stage.setScene(new Scene(root));
-            stage.show();
-        } catch (IOException | NullPointerException e) {
-            e.printStackTrace();
-        }
-    }
-
-    //--- Tus métodos originales para cargar formularios (preservados) ---
 
     private void loadForm(String fxmlPath) {
         try {

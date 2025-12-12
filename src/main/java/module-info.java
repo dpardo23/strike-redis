@@ -1,28 +1,38 @@
 module com.dpardo.strike {
-    // Dependencias de JavaFX
+    // --- JavaFX ---
     requires javafx.controls;
     requires javafx.fxml;
     requires javafx.graphics;
 
-    // Dependencias de librerías externas
+    // --- Ikonli (Iconos) ---
     requires org.kordamp.ikonli.javafx;
-
-    // --- AÑADE ESTA LÍNEA ---
-    // Requerimos el módulo 'core' que define la interfaz IkonProvider
     requires org.kordamp.ikonli.core;
-
-    requires java.sql;
-
-    // Declara que la aplicación utilizará proveedores de iconos de Ikonli
     uses org.kordamp.ikonli.IkonProvider;
 
-    // Permisos de acceso
+    // --- Base de Datos (Postgres) ---
+    requires java.sql;
+    requires org.postgresql.jdbc; // Necesario para que el driver JDBC sea visible
+
+    // --- REDIS (Jedis) ---
+    requires redis.clients.jedis;
+    requires org.apache.commons.pool2; // Dependencia interna crítica de Jedis
+
+    // --- JSON (Gson) ---
+    requires com.google.gson;
+
+    // --- Exportar paquete principal (Para que el Launcher funcione) ---
+    exports com.dpardo.strike;
+    exports com.dpardo.strike.domain; // Exportamos el dominio para uso general
+
+    // --- APERTURA DE PAQUETES (Reflexión) ---
+
+    // Abrir controladores a JavaFX (para que @FXML funcione)
     opens com.dpardo.strike.ui.login to javafx.fxml;
     opens com.dpardo.strike.ui.read_only to javafx.fxml;
     opens com.dpardo.strike.ui.data_writer to javafx.fxml;
     opens com.dpardo.strike.ui.super_user to javafx.fxml;
-    opens com.dpardo.strike.domain to javafx.base;
 
-    // Expone el paquete principal
-    exports com.dpardo.strike;
+    // CRÍTICO: Abrir el dominio a GSON para que pueda convertir AppSession a JSON
+    // y a JavaFX para las TableView
+    opens com.dpardo.strike.domain to javafx.base, com.google.gson;
 }

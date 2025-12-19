@@ -44,11 +44,6 @@ public class SessionService {
         }
     }
 
-    /**
-     * Llamado por el "Demonio" cuando Postgres avisa de un cambio.
-     */
-    // ... imports ...
-
     public void refreshSessionInBackground(int userId) {
         System.out.println("🔄 [REFRESH] Recalculando permisos para ID: " + userId);
 
@@ -86,8 +81,6 @@ public class SessionService {
             e.printStackTrace();
         }
     }
-
-    // --- Helpers de Base de Datos ---
 
     private Set<String> fetchRoles(int userId) {
         Set<String> roles = new HashSet<>();

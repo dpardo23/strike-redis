@@ -7,9 +7,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement; // <-- Importante añadir esta línea
 
-/**
- * Repositorio para gestionar las operaciones de la entidad Usuario en la base de datos.
- */
 public class UserRepository {
 
     /**
@@ -33,7 +30,6 @@ public class UserRepository {
             pstmt.setString(2, password);
 
             try (ResultSet rs = pstmt.executeQuery()) {
-                // Procesa el resultado
                 if (rs.next()) {
                     // Mapeo del resultado a un objeto SessionInfo
                     SessionInfo sessionInfo = new SessionInfo(
@@ -57,7 +53,6 @@ public class UserRepository {
                 }
             }
         }
-        // Devuelve null si la autenticación falla (ninguna fila devuelta)
         return null;
     }
 }

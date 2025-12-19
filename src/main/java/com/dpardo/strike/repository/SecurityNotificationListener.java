@@ -17,7 +17,7 @@ public class SecurityNotificationListener implements Runnable {
 
     @Override
     public void run() {
-        System.out.println("👂 [SECURITY] Iniciando listener de notificaciones PostgreSQL...");
+        System.out.println("[SECURITY] Iniciando listener de notificaciones PostgreSQL...");
 
         try (Connection conn = DriverManager.getConnection(URL, USER, PASS);
              Statement stmt = conn.createStatement()) {
